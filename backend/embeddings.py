@@ -46,11 +46,14 @@ def fetch_pubmed_central(query, max_results=3):
 
 def fetch_full_text(url):
     """Extract main content from an NCBI page"""
-    response = requests.get(url)
-    if response.status_code == 200:
-        soup = BeautifulSoup(response.text, "html.parser")
-        content = soup.get_text()
-        return " ".join(content.split()[:1000])  # Limit for efficiency
+    try:
+        response = requests.get(url, timeout=10)
+        if response.status_code == 200:
+            soup = BeautifulSoup(response.text, "html.parser")
+            content = soup.get_text()
+            return " ".join(content.split()[:1000])  # Limit for efficiency
+    except:
+        pass
     return None
 
 def create_knowledge_base(query, max_documents=5, save_path="clinical_knowledge_base.json"):

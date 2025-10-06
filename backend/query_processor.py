@@ -5,69 +5,82 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Load model
 try:
-    qa = pipeline("text2text-generation", model="google/flan-t5-base")
-    logger.info("Model loaded")
+    qa_pipeline = pipeline("text2text-generation", model="google/flan-t5-base")
+    logger.info("AI model loaded successfully")
 except Exception as e:
-    logger.error(f"Model load failed: {e}")
-    qa = None
+    logger.error(f"Error loading AI model: {e}")
+    qa_pipeline = None
 
-kb = load_knowledge_base("clinical_knowledge_base.json")
+# Load KB
+knowledge_base = load_knowledge_base("clinical_knowledge_base.json")
 
-def process_query(query: str) -> str:
-    global kb
-    if not query:
-        return "<div class='error'>Empty query.</div>"
+def process_query(query):
+    global knowledge_base
 
-    sims = find_similar_documents(query, kb, top_k=3)
-    if not sims:
-        kb = create_knowledge_base(query, max_documents=3)
-        sims = find_similar_documents(query, kb, top_k=3)
+    if not qa_pipeline:
+        return "<div class='error'>AI model not available. Please check backend.</div>"
 
-    snippets = "\n".join(
-        [f"Title: {d['title']}\nSource: {d['source']}\nSnippet: {d['text'][:400]}...\n" for d in sims]
+    # Get KB docs
+    similar_docs = find_similar_documents(query, knowledge_base, top_k=3)
+    if not similar_docs:
+        logger.info("No KB found, building new KB...")
+        knowledge_base = create_knowledge_base(query, max_documents=3)
+        similar_docs = find_similar_documents(query, knowledge_base, top_k=3)
+
+    # Prepare snippets
+    knowledge_snippets = "\n".join(
+        [f"Title: {doc['title']}\nSource: {doc['source']}\nSnippet: {doc['text'][:400]}...\n"
+         for doc in similar_docs]
     )
 
+    # Build prompt
     prompt = f"""
-Case:
-{query}
+    Case Query:
+    {query}
 
-Context:
-{snippets}
+    Relevant Knowledge Base Snippets:
+    {knowledge_snippets}
 
-Return HTML with sections:
-- Differential Diagnosis
-- Diagnostic Workup
-- Urgent Actions
-- Treatment Considerations
-"""
+    Provide:
+    1. Differential diagnosis
+    2. Diagnostic workup
+    3. Urgent actions
+    4. Treatment considerations
 
-    if not qa:
-        return _wrap_sections("""
-<div class="document-section">
-  <div class="section-header"><span class="material-icons section-icon">assignment</span>Differential Diagnosis</div>
-  <div class="section-content"><p>Model unavailable; provide clinical details to proceed.</p></div>
-</div>
-""", sims)
+    Format in HTML.
+    """
 
     try:
-        out = qa(prompt, max_length=1000, do_sample=True, temperature=0.7)[0]["generated_text"]
-        return _wrap_sections(out, sims)
+        result = qa_pipeline(prompt, max_length=1000, do_sample=True, temperature=0.7)
+        response = result[0]['generated_text']
+        return format_response(response, similar_docs)
     except Exception as e:
-        logger.error(f"Inference error: {e}")
-        return f"<div class='error'>Error during generation: {str(e)}</div>"
+        logger.error(f"Error in processing: {e}")
+        return f"<div class='error'>Error: {str(e)}</div>"
 
-def _wrap_sections(html_body: str, refs):
-    refs_html = "".join(
-        [f"<li><a href='{d['url']}' target='_blank'>{d['title']} ({d['source']})</a></li>" for d in refs]
-    )
+def format_response(response, similar_docs):
+    references_html = "".join([
+        f"<li><a href='{doc['url']}' target='_blank'>{doc['title']} ({doc['source']})</a></li>"
+        for doc in similar_docs
+    ])
+
     return f"""
-<div class="document-section">
-  <h3>AI Clinical Assessment</h3>
-  <div>{html_body}</div>
-</div>
-<div class="document-section">
-  <h3>References</h3>
-  <ul>{refs_html}</ul>
-</div>
-"""
+    <div class="document-section">
+        <div class="section-header">
+            <span class="material-icons section-icon">clinical_notes</span>
+            AI Clinical Assessment
+        </div>
+        <div class="section-content">{response.replace('\n', '<br>')}</div>
+    </div>
+    <div class="document-section">
+        <div class="section-header">
+            <span class="material-icons section-icon">library_books</span>
+            References
+        </div>
+        <div class="section-content">
+            <ul class="assessment-list">{references_html}</ul>
+        </div>
+    </div>
+    """

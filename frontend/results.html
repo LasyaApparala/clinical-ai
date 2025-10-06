@@ -162,6 +162,7 @@
         
         .section-content {
             color: var(--text-primary);
+            line-height: 1.6;
         }
         
         .assessment-section {
@@ -331,6 +332,15 @@
             color: var(--text-secondary);
         }
         
+        .error {
+            background: #fef2f2;
+            border: 1px solid var(--error);
+            color: var(--error);
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1rem 0;
+        }
+        
         /* Scrollbar Styling */
         ::-webkit-scrollbar {
             width: 6px;
@@ -375,11 +385,11 @@
         
         <div class="footer">
             <div class="footer-actions">
-                <button class="footer-btn btn-outline">
+                <button class="footer-btn btn-outline" id="saveBtn">
                     <span class="material-icons">save</span>
                     Save Report
                 </button>
-                <button class="footer-btn btn-primary">
+                <button class="footer-btn btn-primary" id="printBtn">
                     <span class="material-icons">print</span>
                     Print
                 </button>
@@ -404,11 +414,13 @@
             const backButton = document.getElementById('back-button');
             const helpfulBtn = document.getElementById('helpful-btn');
             const notHelpfulBtn = document.getElementById('not-helpful-btn');
+            const saveBtn = document.getElementById('saveBtn');
+            const printBtn = document.getElementById('printBtn');
             
             // Get results from localStorage
             const resultData = JSON.parse(localStorage.getItem('clinicalAIResult'));
             
-            if (resultData && resultData.query && resultData.analysis) {
+            if (resultData && resultData.query) {
                 noResults.style.display = 'none';
                 
                 // Display the query
@@ -424,10 +436,12 @@
                 resultsContent.appendChild(querySection);
                 
                 // Display the analysis
-                const resultsSection = document.createElement('div');
-                resultsSection.className = 'results-section';
-                resultsSection.innerHTML = resultData.analysis;
-                resultsContent.appendChild(resultsSection);
+                if (resultData.analysis) {
+                    const resultsSection = document.createElement('div');
+                    resultsSection.className = 'results-section';
+                    resultsSection.innerHTML = resultData.analysis;
+                    resultsContent.appendChild(resultsSection);
+                }
             } else {
                 noResults.style.display = 'block';
             }
@@ -442,6 +456,7 @@
                 helpfulBtn.classList.toggle('active');
                 if (helpfulBtn.classList.contains('active')) {
                     notHelpfulBtn.classList.remove('active');
+                    alert('Thank you for your feedback!');
                 }
             });
             
@@ -449,7 +464,28 @@
                 notHelpfulBtn.classList.toggle('active');
                 if (notHelpfulBtn.classList.contains('active')) {
                     helpfulBtn.classList.remove('active');
+                    alert('We appreciate your feedback for improvement!');
                 }
+            });
+            
+            // Save functionality
+            saveBtn.addEventListener('click', function() {
+                const data = JSON.stringify(resultData, null, 2);
+                const blob = new Blob([data], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'clinical_ai_report.json';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                alert('Report saved successfully!');
+            });
+            
+            // Print functionality
+            printBtn.addEventListener('click', function() {
+                window.print();
             });
         });
     </script>
